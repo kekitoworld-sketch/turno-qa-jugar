@@ -15,7 +15,7 @@ function obtain(id,name){
 }
 self.addEventListener('message',e=>{
   if(e.data?.type==='precargar34' && e.source?.id && e.source.url?.startsWith(self.registration.scope) &&
-     /^juego\/videos\/V(?:0[1-9]|[12][0-9]|3[0-2])\.mp4$/.test(e.data.name)){
+     /^juego\/videos\/(?:V(?:0[1-9]|[12][0-9]|3[0-2])|T(?:0[1-9]|1[0-4]))\.mp4$/.test(e.data.name)){
     e.waitUntil(obtain(e.source.id,e.data.name).catch(()=>{}))
   }
 })
