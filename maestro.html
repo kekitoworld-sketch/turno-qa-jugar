@@ -1,0 +1,73 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<title>Modo maestro · Turno de QA</title>
+<style>body{margin:0;background:#101b2c;color:#f5f3ed;display:grid;min-height:100svh;place-items:center;font:1.15rem/1.6 system-ui}main{max-width:31rem;padding:2rem}b{color:#8ee4d4;letter-spacing:.18em;font-size:.85em}h1{font-size:clamp(2rem,7vw,3.8rem);line-height:1.1;margin:.35em 0}button{font:inherit;border:0;border-radius:1rem;padding:.5rem 1rem;background:#8ee4d4;color:#101b2c;cursor:pointer}</style>
+</head><body><main><b>ORILLA &nbsp; / &nbsp; BANCA NÉBULA</b><h1>Turno de QA</h1>
+<p id="aviso" role="status">Abriendo el modo maestro…</p><button hidden onclick="location.reload()">Reintentar</button>
+<noscript>Activa JavaScript para jugar.</noscript></main>
+<script>
+;(async()=>{
+  const aviso=document.getElementById('aviso')
+  const invitacion=()=>/^#[-_A-Za-z0-9]{43}$/.test(location.hash)
+  const alCambiar=()=>{if(invitacion())location.reload()}
+  window.addEventListener('hashchange',alCambiar)
+  const previa=location.hash ? null : history.state?.maestroQA
+  if(!invitacion() && !(previa && previa instanceof CryptoKey && !previa.extractable && previa.algorithm.name==='AES-GCM' && previa.algorithm.length===256 && previa.usages.includes('decrypt'))){
+    aviso.textContent='Abre el enlace completo que te han enviado. Incluye la parte que empieza por #.'
+    return
+  }
+  try{
+    let key=previa
+    if(!key){
+      const raw=Uint8Array.from(atob(location.hash.slice(1).replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0))
+      try{key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['decrypt'])}
+      finally{raw.fill(0)}
+    }
+    async function read(file,name,secret){
+      const req=await fetch(file,{cache:'no-cache'})
+      if(!req.ok)throw Error()
+      const data=new Uint8Array(await req.arrayBuffer())
+      return new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12),additionalData:new TextEncoder().encode(name)},secret,data.slice(12)))
+    }
+    const config=JSON.parse(await read('./maestro.bin','maestro.html',key))
+    const bytes=Uint8Array.from(atob(config.media.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0))
+    const mediaKey=await crypto.subtle.importKey('raw',bytes,'AES-GCM',false,['decrypt'])
+    bytes.fill(0)
+    delete config.media
+    const app=(await read('./0eb547304658805aad788d320f10bf1f.bin','index.html',mediaKey))
+      .replace("left()+' turnos'", "left()+(left()===1?' turno':' turnos')")
+    if(!navigator.serviceWorker)throw Error()
+    const sw=navigator.serviceWorker
+    await sw.register('./reproducir.js',{scope:'./',updateViaCache:'none'})
+    if(!sw.controller)await new Promise((ok,fail)=>{
+      const timer=setTimeout(fail,12000)
+      sw.addEventListener('controllerchange',()=>{clearTimeout(timer);ok()},{once:true})
+      if(sw.controller){clearTimeout(timer);ok()}
+    })
+    // Solo tras autenticar el contenido. La entrada de historial permite recargar
+    // con un CryptoKey no exportable, sin poner la invitación en el juego.
+    if(!previa){
+      try{history.replaceState({maestroQA:key},'',location.pathname+location.search)}
+      catch{ /* Si no admite CryptoKey en el historial, conservar la invitación. */ }
+    }
+    document.open()
+    window.addEventListener('hashchange',alCambiar)
+    window.abrirPractica=(frame,prepare,html)=>{
+      const child=frame.contentWindow
+      const doc=child.document
+      doc.open()
+      prepare(child)
+      child.navigator.serviceWorker.addEventListener('message',e=>{
+        if(e.data==='medio' && e.source?.scriptURL===new URL('./reproducir.js',location.href).href)e.ports[0]?.postMessage(mediaKey)
+      })
+      doc.write(app+html)
+      doc.close()
+    }
+    document.write(config.panel)
+    document.close()
+  }catch{
+    aviso.textContent='No se pudo abrir la partida. Comprueba el enlace completo y la conexión. Si estás dentro de otra aplicación, abre el enlace en Chrome, Safari, Firefox o Edge en una ventana normal.'
+    document.querySelector('button').hidden=false
+  }
+})()
+</script></body></html>
