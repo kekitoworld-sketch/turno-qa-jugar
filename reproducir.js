@@ -22,22 +22,13 @@ self.addEventListener('message',e=>{
 async function openMedia(clientId,name) {
   const page=await self.clients.get(clientId)
   if(!page || !page.url.startsWith(self.registration.scope))throw Error()
-  const pair=new MessageChannel()
-  const key=await new Promise((ok,fail)=>{
-    const t=setTimeout(()=>{pair.port1.close();fail()},5000)
-    pair.port1.onmessage=e=>{clearTimeout(t);pair.port1.close();ok(e.data)}
-    page.postMessage('medio',[pair.port2])
-  })
-  const additionalData=new TextEncoder().encode(name)
-  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',additionalData))
-  const file=Array.from(hash.slice(0,16),v=>v.toString(16).padStart(2,'0')).join('')+'.bin'
+  // Los medios están sin cifrar en jugar/, con el mismo nombre que usa el juego.
   for(let n=0;n<2;n++){
     const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),45000)
     try{
-      const response=await fetch(new URL(file,self.registration.scope),{cache:n?'reload':'no-cache',signal:ctrl.signal})
+      const response=await fetch(new URL('jugar/'+name,self.registration.scope),{cache:n?'reload':'no-cache',signal:ctrl.signal})
       if(!response.ok)throw Error()
-      const data=new Uint8Array(await response.arrayBuffer())
-      return await crypto.subtle.decrypt({name:'AES-GCM',iv:data.slice(0,12),additionalData},key,data.slice(12))
+      return await response.arrayBuffer()
     }catch(error){
       if(n)throw error
       await new Promise(resolve=>setTimeout(resolve,700))
@@ -64,5 +55,6 @@ async function media(e,name) {
 self.addEventListener('fetch',e=>{
   if(!e.request.url.startsWith(self.registration.scope))return
   const name=e.request.url.slice(self.registration.scope.length).split('?')[0]
+  if(name.startsWith('jugar/'))return
   if(/^[\w.\/-]+\.(mp4|mp3)$/.test(name))e.respondWith(media(e,name))
 })
